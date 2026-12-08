@@ -210,7 +210,65 @@ function callCheckIn(token) {
   });
 }
 
-async function processToken(token) {
+
+async function processToken(token, fromScanner = false) {
+
+  if (processing) return;
+
+  processing = true;
+  document.getElementById('submitBtn').disabled = true;
+
+  showResult('', 'PROCESSING...', 'Please wait.');
+
+  try {
+
+    const res = await callCheckIn(token);
+
+    if (!res || !res.ok) {
+      showResult('bad', res?.message || 'CHECK-IN FAILED');
+      return;
+    }
+
+    const details =
+      '<div class="name">' +
+      escapeHtml(res.name) +
+      '</div>' +
+      'Plate: ' + escapeHtml(res.plate) +
+      '<br>Time: ' + escapeHtml(res.time);
+
+    if (res.duplicate) {
+      showResult('warn', 'ALREADY CHECKED IN', details);
+    } else {
+      showResult('good', 'CHECK-IN SUCCESSFUL', details);
+    }
+
+    document.getElementById('manualToken').value = '';
+
+  } catch (error) {
+
+    showResult('bad', 'SYSTEM ERROR',
+      escapeHtml(error.message));
+
+  } finally {
+
+    processing = false;
+    document.getElementById('submitBtn').disabled = false;
+
+    // Automatically resume camera after processing
+    if (fromScanner && cameraRunning && scanner) {
+      setTimeout(() => {
+        if (cameraRunning && !processing) {
+          try {
+            scanner.resume();
+          } catch (error) {
+            console.log(error);
+          }
+        }
+      }, 500);
+    }
+
+  }
+}
 
   if (processing) return;
 
@@ -293,14 +351,8 @@ async function startScanner() {
 
         if (processing) return;
 
-        scanner.pause(true);
-        processToken(decodedText);
-
-        setTimeout(() => {
-          if (cameraRunning && !processing) {
-            scanner.resume();
-          }
-        }, 2500);
+scanner.pause(true);
+processToken(decodedText, true);
 
       },
       function() {}
